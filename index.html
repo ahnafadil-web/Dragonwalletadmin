@@ -532,10 +532,8 @@
     </style>
 </head>
 <body>
-    <!-- Notification -->
     <div class="notification" id="notification"></div>
 
-    <!-- Auth Modal -->
     <div class="modal" id="authModal">
         <div class="modal-content">
             <h3 class="modal-title">Admin Login</h3>
@@ -561,7 +559,6 @@
     </div>
 
     <div class="container" id="mainApp" style="display: none;">
-        <!-- Sidebar -->
         <div class="sidebar">
             <div class="logo">
                 <i class="fas fa-dragon"></i>
@@ -601,7 +598,6 @@
             </ul>
         </div>
         
-        <!-- Main Content -->
         <div class="main-content">
             <div class="header">
                 <h1 class="page-title" id="pageTitle">Admin Dashboard</h1>
@@ -611,7 +607,6 @@
                 </button>
             </div>
             
-            <!-- Dashboard Section -->
             <div id="dashboard" class="content-section active">
                 <div class="stats-grid">
                     <div class="stat-card">
@@ -672,7 +667,6 @@
                 </div>
             </div>
             
-            <!-- User Management Section -->
             <div id="users" class="content-section">
                 <h2 class="section-title">User Management</h2>
                 
@@ -706,7 +700,6 @@
                 </div>
             </div>
             
-            <!-- Transactions Section -->
             <div id="transactions" class="content-section">
                 <h2 class="section-title">Transaction History</h2>
                 
@@ -741,7 +734,6 @@
                 </div>
             </div>
             
-            <!-- Pending Requests Section -->
             <div id="requests" class="content-section">
                 <h2 class="section-title">Pending Requests</h2>
                 
@@ -750,7 +742,6 @@
                     <div class="tab" data-tab="withdrawal-requests">Withdrawal Requests</div>
                 </div>
                 
-                <!-- Send Requests Tab -->
                 <div id="send-requests" class="tab-content active">
                     <div class="table-container">
                         <table>
@@ -773,7 +764,6 @@
                     </div>
                 </div>
                 
-                <!-- Withdrawal Requests Tab -->
                 <div id="withdrawal-requests" class="tab-content">
                     <div class="table-container">
                         <table>
@@ -797,7 +787,6 @@
                 </div>
             </div>
             
-            <!-- Coin Management Section -->
             <div id="coins" class="content-section">
                 <h2 class="section-title">Coin Management</h2>
                 
@@ -915,7 +904,6 @@
                 </div>
             </div>
             
-            <!-- Settings Section -->
             <div id="settings" class="content-section">
                 <h2 class="section-title">Admin Settings</h2>
                 
@@ -1102,7 +1090,8 @@
                     loadTransactions();
                     break;
                 case 'requests':
-                    loadSendRequests();
+                    loadSendRequests(); // Load first tab by default
+                    loadWithdrawalRequests(); // Load second tab data too
                     break;
                 case 'coins':
                     loadCoinData();
@@ -1129,11 +1118,11 @@
             
             // Load transactions count
             let totalTransactions = 0;
-            database.ref('transactions').once('value').then(snapshot => {
-                const transactions = snapshot.val();
-                if (transactions) {
-                    Object.keys(transactions).forEach(userId => {
-                        const userTransactions = transactions[userId];
+            database.ref('users').once('value').then(snapshot => {
+                const users = snapshot.val();
+                if (users) {
+                    Object.keys(users).forEach(userId => {
+                        const userTransactions = users[userId].transactions;
                         if (userTransactions) {
                             totalTransactions += Object.keys(userTransactions).length;
                         }
@@ -1195,13 +1184,13 @@
             const recentActivity = document.getElementById('recentActivity');
             recentActivity.innerHTML = '<tr><td colspan="5" style="text-align: center;">Loading...</td></tr>';
             
-            database.ref('transactions').once('value').then(snapshot => {
-                const transactions = snapshot.val();
+            database.ref('users').once('value').then(snapshot => {
+                const users = snapshot.val();
                 const allTransactions = [];
                 
-                if (transactions) {
-                    Object.keys(transactions).forEach(userId => {
-                        const userTransactions = transactions[userId];
+                if (users) {
+                    Object.keys(users).forEach(userId => {
+                        const userTransactions = users[userId].transactions;
                         if (userTransactions) {
                             Object.keys(userTransactions).forEach(txId => {
                                 allTransactions.push({
@@ -1325,18 +1314,18 @@
             const transactionsTable = document.getElementById('transactionsTable');
             transactionsTable.innerHTML = '<tr><td colspan="6" style="text-align: center;">Loading transactions...</td></tr>';
             
-            database.ref('transactions').once('value').then(snapshot => {
-                const transactions = snapshot.val();
+            database.ref('users').once('value').then(snapshot => {
+                const users = snapshot.val();
                 transactionsTable.innerHTML = '';
                 
-                if (!transactions) {
+                if (!users) {
                     transactionsTable.innerHTML = '<tr><td colspan="6" style="text-align: center;">No transactions found</td></tr>';
                     return;
                 }
                 
                 const allTransactions = [];
-                Object.keys(transactions).forEach(userId => {
-                    const userTransactions = transactions[userId];
+                Object.keys(users).forEach(userId => {
+                    const userTransactions = users[userId].transactions;
                     if (userTransactions) {
                         Object.keys(userTransactions).forEach(txId => {
                             allTransactions.push({
@@ -1456,7 +1445,7 @@
                                 <td>User ${userId.substring(0, 8)}...</td>
                                 <td>${request.amount}</td>
                                 <td>${request.token}</td>
-                                <td>${request.walletAddress ? request.walletAddress.substring(0, 10) + '...' : 'N/A'}</td>
+                                <td>${request.recipientAddress ? request.recipientAddress.substring(0, 10) + '...' : 'N/A'}</td>
                                 <td>${formattedDate}</td>
                                 <td>
                                     <button class="btn btn-success btn-sm" onclick="approveWithdrawalRequest('${userId}', '${requestId}')">
@@ -1510,34 +1499,105 @@
             }
         }
 
-        // Approve withdrawal request
+        // Approve withdrawal request (MODIFIED)
         function approveWithdrawalRequest(userId, requestId) {
-            if (confirm('Approve this withdrawal request?')) {
-                database.ref(`pending_requests/${userId}/withdrawal/${requestId}`).remove()
-                    .then(() => {
-                        showNotification('Withdrawal request approved');
-                        loadWithdrawalRequests();
-                        loadDashboardData();
-                    })
-                    .catch(error => {
-                        showNotification('Error approving request: ' + error.message, true);
+            if (confirm('Approve this withdrawal request? This WILL deduct funds from the user\'s account.')) {
+                // 1. Get request details
+                database.ref(`pending_requests/${userId}/withdrawal/${requestId}`).once('value').then(snapshot => {
+                    const request = snapshot.val();
+                    if (!request) {
+                        showNotification('Error: Request not found.', true);
+                        return;
+                    }
+
+                    // 2. Get user's current asset
+                    database.ref(`users/${userId}/assets/${request.token}`).once('value').then(assetSnapshot => {
+                        const asset = assetSnapshot.val();
+                        
+                        // 3. Check balance
+                        if (!asset || asset.amount < request.amount) {
+                            showNotification('User has insufficient funds! Rejecting request.', true);
+                            rejectWithdrawalRequest(userId, requestId); // Auto-reject
+                            return;
+                        }
+                        
+                        // 4. Get coin prices to calculate new value
+                        database.ref('coin_prices').once('value').then(priceSnapshot => {
+                            const prices = priceSnapshot.val() || { dm: 2, solana: 100, usdt: 1 };
+                            const tokenPrice = prices[request.token] || 1;
+                            
+                            // 5. Calculate new balance
+                            const newAmount = asset.amount - request.amount;
+                            const newValue = newAmount * tokenPrice;
+                            
+                            // 6. Update user's asset (deduct balance)
+                            database.ref(`users/${userId}/assets/${request.token}`).update({ amount: newAmount, value: newValue })
+                                .then(() => {
+                                    // 7. Add "Approved" transaction to user's history
+                                    const transactionData = {
+                                        type: 'send', // Use 'send' type as it's an outgoing transaction
+                                        token: request.token.toUpperCase(),
+                                        amount: request.amount,
+                                        description: 'Withdrawal Approved',
+                                        details: `To: ${request.recipientAddress}`,
+                                        timestamp: new Date().toISOString()
+                                    };
+                                    database.ref(`users/${userId}/transactions`).push(transactionData);
+                                    
+                                    // 8. Remove the pending request
+                                    database.ref(`pending_requests/${userId}/withdrawal/${requestId}`).remove()
+                                        .then(() => {
+                                            showNotification('Withdrawal request approved and funds deducted.');
+                                            loadWithdrawalRequests();
+                                            loadDashboardData(); // Update stats
+                                        });
+                                })
+                                .catch(error => {
+                                    showNotification('Error updating user balance: ' + error.message, true);
+                                });
+                        });
                     });
+                }).catch(error => {
+                    showNotification('Error fetching request: ' + error.message, true);
+                });
             }
         }
 
-        // Reject withdrawal request
+        // Reject withdrawal request (MODIFIED)
         function rejectWithdrawalRequest(userId, requestId) {
-            if (confirm('Reject this withdrawal request?')) {
-                database.ref(`pending_requests/${userId}/withdrawal/${requestId}`).remove()
-                    .then(() => {
-                        showNotification('Withdrawal request rejected');
-                        loadWithdrawalRequests();
-                    })
-                    .catch(error => {
-                        showNotification('Error rejecting request: ' + error.message, true);
-                    });
+            if (confirm('Reject this withdrawal request? This will notify the user but not refund (as funds were not deducted).')) {
+                // First, get the request details
+                database.ref(`pending_requests/${userId}/withdrawal/${requestId}`).once('value').then(snapshot => {
+                    const request = snapshot.val();
+                    if (request) {
+                        // Add a "Rejected" transaction to the user's history
+                        const transactionData = {
+                            type: 'info', // Using 'info' as a neutral type
+                            token: request.token.toUpperCase(),
+                            amount: request.amount,
+                            description: 'Withdrawal Rejected',
+                            details: `Request to ${request.recipientAddress} was rejected by admin.`,
+                            timestamp: new Date().toISOString()
+                        };
+                        database.ref(`users/${userId}/transactions`).push(transactionData);
+                    }
+                    
+                    // Now remove the pending request
+                    database.ref(`pending_requests/${userId}/withdrawal/${requestId}`).remove()
+                        .then(() => {
+                            showNotification('Withdrawal request rejected and user notified.');
+                            loadWithdrawalRequests();
+                            loadDashboardData(); // Update stats
+                        })
+                        .catch(error => {
+                            showNotification('Error rejecting request: ' + error.message, true);
+                        });
+                }).catch(error => {
+                    showNotification('Error fetching request details: ' + error.message, true);
+                });
             }
         }
+
 
         // Load coin data
         function loadCoinData() {

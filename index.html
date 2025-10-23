@@ -1250,6 +1250,15 @@
                 Object.keys(users).forEach(userId => {
                     const user = users[userId];
                     const totalBalance = calculateTotalBalance(user.assets);
+                    const status = user.status || 'active';
+                    const statusBadge = status === 'suspended' ? '<span class="badge badge-danger">Suspended</span>' : '<span class="badge badge-success">Active</span>';
+                    const actionButton = status === 'suspended' ? 
+                        `<button class="btn btn-success btn-sm" onclick="unbanUser('${userId}')">
+                            <i class="fas fa-check"></i> Unban
+                        </button>` :
+                        `<button class="btn btn-warning btn-sm" onclick="suspendUser('${userId}')">
+                            <i class="fas fa-ban"></i> Suspend
+                        </button>`;
                     
                     const row = document.createElement('tr');
                     row.innerHTML = `
@@ -1257,14 +1266,12 @@
                         <td>${user.email || 'No email'}</td>
                         <td>${user.walletAddress ? user.walletAddress.substring(0, 10) + '...' : 'N/A'}</td>
                         <td>$${totalBalance.toFixed(2)}</td>
-                        <td><span class="badge badge-success">Active</span></td>
+                        <td>${statusBadge}</td>
                         <td>
                             <button class="btn btn-primary btn-sm" onclick="viewUser('${userId}')">
                                 <i class="fas fa-eye"></i> View
                             </button>
-                            <button class="btn btn-warning btn-sm" onclick="suspendUser('${userId}')">
-                                <i class="fas fa-ban"></i> Suspend
-                            </button>
+                            ${actionButton}
                         </td>
                     `;
                     usersTable.appendChild(row);
@@ -1290,7 +1297,14 @@
             database.ref('users/' + userId).once('value').then(snapshot => {
                 const user = snapshot.val();
                 if (user) {
-                    alert(`User Details:\nName: ${user.name}\nEmail: ${user.email}\nWallet: ${user.walletAddress}`);
+                    let assetsInfo = 'No assets found.';
+                    if (user.assets) {
+                        assetsInfo = Object.keys(user.assets).map(asset => {
+                            const a = user.assets[asset];
+                            return `${asset.toUpperCase()}: ${a.amount} (Value: $${a.value ? a.value.toFixed(2) : '0.00'})`;
+                        }).join('\n');
+                    }
+                    alert(`User Details:\nName: ${user.name}\nEmail: ${user.email}\nWallet: ${user.walletAddress}\n\nAssets:\n${assetsInfo}`);
                 }
             });
         }
@@ -1305,6 +1319,20 @@
                     })
                     .catch(error => {
                         showNotification('Error suspending user: ' + error.message, true);
+                    });
+            }
+        }
+
+        // Unban user
+        function unbanUser(userId) {
+            if (confirm('Are you sure you want to unban this user?')) {
+                database.ref('users/' + userId + '/status').set('active')
+                    .then(() => {
+                        showNotification('User unbanned successfully');
+                        loadUsers();
+                    })
+                    .catch(error => {
+                        showNotification('Error unbanning user: ' + error.message, true);
                     });
             }
         }
@@ -1445,7 +1473,7 @@
                                 <td>User ${userId.substring(0, 8)}...</td>
                                 <td>${request.amount}</td>
                                 <td>${request.token}</td>
-                                <td>${request.recipientAddress ? request.recipientAddress.substring(0, 10) + '...' : 'N/A'}</td>
+                                <td>${request.recipientAddress || 'N/A'}</td>
                                 <td>${formattedDate}</td>
                                 <td>
                                     <button class="btn btn-success btn-sm" onclick="approveWithdrawalRequest('${userId}', '${requestId}')">
@@ -1809,6 +1837,7 @@
         // Make functions globally available for onclick events
         window.viewUser = viewUser;
         window.suspendUser = suspendUser;
+        window.unbanUser = unbanUser;
         window.approveSendRequest = approveSendRequest;
         window.rejectSendRequest = rejectSendRequest;
         window.approveWithdrawalRequest = approveWithdrawalRequest;
